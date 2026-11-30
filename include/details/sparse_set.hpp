@@ -106,7 +106,7 @@ namespace ecs {
             requires std::same_as<std::remove_cvref_t<U>, T>
         void add(const ecs::Entity e, U&& component) {
             if (has(e)) [[unlikely]] {
-                // TODO: Use log callback for the print message for custom logging
+                // TODO: Use log callback for all print message for custom logging
                 std::println(stderr, "sparseSet<T>::add(): The entity must not already contain a component. Entity Index: {}, Entity Generation: {}", e.index(), e.generation());
                 std::abort();
             }

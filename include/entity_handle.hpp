@@ -7,6 +7,8 @@ namespace ecs {
     /**
      * @brief An Entity Handle to be handed back into the ecs.
      */
+     // TODO: Figure out how to sync with Entity without including because of the circular dependency.
+     // Maybe change Entity::toHandle to a Registry::toEntity and Registry::toHandle.
     struct EntityHandle {
         std::uint32_t indexGeneration{};    ///< Packed values of the EntityHandle's index and generation.
 

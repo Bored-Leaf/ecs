@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "details/entity.hpp"
+#include "entity_handle.hpp"
 
 namespace ecs {
     /**
@@ -19,11 +20,13 @@ namespace ecs {
     public:
 
         /** @internal
-         * @brief 
+         * @brief Creates an entity with a free list approach.
+         * @details Guarentees the new entity index < kEmpty via a bounds check.
          * 
          * @note If external code has kept an @ref EntityHandle with generation 1 at slot x for long enough that
          * it looped from 1 to max BACK to 1 then the @ref EntityManager will consider this generation valid. To avoid this
          * external code has the ability to specify the index and generation bits in @ref Entity.
+         * @note Crahes if the entity capacity of the ecs has been exceeded.
          *
          * @return Entity 
          */
@@ -39,7 +42,7 @@ namespace ecs {
                 return Entity::make(freeSlotIndex, freeSlot.generation());
             } else {
                 if (slots.size() == kEmpty) [[unlikely]] {
-                    std::println(stderr, "EntityManager::create(): The number of entities is already at max, cannot create another entity. Max slots is {}", slots.size());
+                    std::println(stderr, "EntityManager::create(): The number of entities is already at max, cannot create another entity. Max slots is {}.", slots.size());
                     std::abort();
                 }
                 
@@ -52,20 +55,67 @@ namespace ecs {
             }
         }
 
-        void destroy() {
-        
+        /** @internal
+         * @brief Destroys an entity.
+         * @details Destroys an Entity by bumping the corresponding @ref EnititySlot's generation, setting its nextFree to @ref head, and
+         * setting @ref head to @p e's index. 
+         * Checks if @p e is alive. The max capcity check isn't needed as @ref create() already guarentees @p e's index < kEmpty.
+         * @ref isAlive checks if @p e's index is above the current entity slot size.
+         *
+         * @note Crashes if @ref e is not alive or if @ref e's index is above the current size.
+         *
+         * @param e Entity to destroy.
+         */
+        void destroy(const Entity e) {
+            if (!isAlive(e)) [[unlikely]] {
+                // TODO: Come back to this to clean it up, maybe the log callback functionality can help with this?
+                if (e.generation() == 0 ) {
+                    std::println(stderr, "EntityManager::destroy(): Passed an Entity with a null generation.");
+                } else if (e.index() >= slots.size()) {
+                    std::println(stderr, "EntityManager::destroy(): Passed an Entity with an index larger than the current entity size. Passed entity's index {}, entity current capacity {}.", e.index(), slots.size());
+                } else { // The original isAlive() check.
+                    std::println(stderr, "EntityManager::destroy(): Passed an Entity with a stale generation. Passed entity's generation {}, current generation {}.", e.generation(), slots[e.index()].generation());
+                }
+                
+                std::abort();
+            }
+            
+            slots[e.index()].bumpGeneration();
+            slots[e.index()].setNextFree(head);
+            head = e.index();
+        }
+
+        /** @internal
+         * @brief Checks whether an entity is alive or not.
+         * @details Compares the handed entity's generation with the corresponding EntitySlot's generation.
+         * Checks if @p e's index is above the the current entity slot size.
+         *
+         * @note Crashes If @ref e's index is above the current size.
+         * 
+         * @param e Entity to compare generation with.
+         * @return true if @ref e's generations is the same as the corresponding @ref EntitySlot's generation.
+         * @return false if @ref e's generation is not the same as the corresponding @ref EntitySlot's generation.
+         */
+        [[nodiscard]] bool isAlive(const Entity e) const {
+            if (e.index() >= slots.size()) {
+                return false;
+            }
+
+            return slots[e.index()].generation() == e.generation();
         }
 
     private:
+        // TODO: THE rework.
         struct EntitySlot {
             using StorageType = Entity::StorageType;
             
             // TODO: If Generation 0 is never met why Generation 0 exists as null?
+            // TODO: THE REWORK: How to make generation always 1 and nextFree always kEmpty 
+            // with templated rework?
             /** @internal
              * @brief Packed values of the EntitySlots next free index and generation.
              * @details Defaults to kEmpty for nextFree and 1 for generation.
              */
-             // TODO: Entity rework figure out the nextFree default.
             StorageType nextFreeGeneration{0xFFFF'0001};
 
             constexpr static int kNextFreeBits              {Entity::kIndexBits};
@@ -108,10 +158,10 @@ namespace ecs {
         };
 
         std::vector<EntitySlot>         slots{};            ///< @internal Holds @ref EntitySlots
-        // TODO: Change when updating Entity to templated
+        // TODO: THE rework, Change when updating Entity to templated
         std::uint16_t                   head{kEmpty};       ///< @internal Holds the index of next reusable @ref Entity slot
 
-        // TODO: Change when updating Entity to templated
+        // TODO: THE rework, Change when updating Entity to templated
         constexpr static std::uint16_t  kEmpty{std::numeric_limits<std::uint16_t>::max()};  ///< @internal Represents the end of reusable slots
         static_assert(kEmpty == Entity::kIndexMask, "kEmpty must be same bytes size as Entity::kIndexMask");
     };

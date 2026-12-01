@@ -11,6 +11,7 @@ namespace ecs{
     /** @internal
     * @brief An entity that represents the index and generation.
     */
+    // TODO: THE rework.
     struct Entity {
         using StorageType = std::uint32_t;
 

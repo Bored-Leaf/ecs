@@ -61,7 +61,7 @@ namespace ecs {
          */
         auto& get(this auto& self, const ecs::Entity e) {
             if (!self.has(e)) [[unlikely]] {
-                std::println(stderr, "SparseSet<T>::get(): The entity must have a component. Entity Index: {}, Entity Generation: {}", e.index(), e.generation());
+                std::println(stderr, "SparseSet<T>::get(): The entity must have a component. Entity Index: {}, Entity Generation: {}.", e.index(), e.generation());
                 std::abort();
             }
 
@@ -107,7 +107,7 @@ namespace ecs {
         void add(const ecs::Entity e, U&& component) {
             if (has(e)) [[unlikely]] {
                 // TODO: Use log callback for all print message for custom logging
-                std::println(stderr, "sparseSet<T>::add(): The entity must not already contain a component. Entity Index: {}, Entity Generation: {}", e.index(), e.generation());
+                std::println(stderr, "sparseSet<T>::add(): The entity must not already contain a component. Entity Index: {}, Entity Generation: {}.", e.index(), e.generation());
                 std::abort();
             }
             
@@ -139,7 +139,7 @@ namespace ecs {
             requires std::same_as<std::remove_cvref_t<U>, T>
         void replace(const ecs::Entity e, U&& component) {
             if (!has(e)) [[unlikely]] {
-                std::println(stderr, "SparseSet<T>::replace(): The entity must have a component to replace. Entity Index: {}, Entity Generation: {}", e.index(), e.generation());
+                std::println(stderr, "SparseSet<T>::replace(): The entity must have a component to replace. Entity Index: {}, Entity Generation: {}.", e.index(), e.generation());
                 std::abort();
             }
 
@@ -178,7 +178,7 @@ namespace ecs {
          */
         void remove(const ecs::Entity e) {
             if (!has(e)) [[unlikely]] {
-                std::println(stderr, "sparseSet<T>::remove(): The entity must have a component. Entity Index: {}, Entity Generation: {}", e.index(), e.generation());
+                std::println(stderr, "sparseSet<T>::remove(): The entity must have a component. Entity Index: {}, Entity Generation: {}.", e.index(), e.generation());
                 std::abort();
             }
 

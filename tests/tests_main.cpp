@@ -1,11 +1,17 @@
+#include <limits>
 #include <print>
 #include <cassert>
 #include <type_traits>
 
 #include "details/entity.hpp"
 #include "details/sparse_set.hpp"
+#include "details/entity_manager.hpp"
 
 #include "tests_include/user_type.hpp"
+
+void bitManipulationTests();
+void sparseSetTests();
+void entityManagerTests();
 
 struct Position {
     float x{};
@@ -14,199 +20,11 @@ struct Position {
 };
 
 int main() {
-    std::println("Bored Leaf's ECS Tests");
-
-    std::println("-- Testing Bit manipulation's don't leak --");
-    std::println("*Contains only static_asserts");
-    static_assert(ecs::Entity::make(5, 1).generation() == 1);
-
-    static_assert(ecs::Entity::make(ecs::Entity::kIndexMask, 1).index()  == ecs::Entity::kIndexMask);
-    static_assert(ecs::Entity::make(ecs::Entity::kIndexMask, 1).generation() == 1);
-
-    static_assert(ecs::Entity::make(0, ecs::Entity::kGenerationMask).index() == 0);
-    static_assert(ecs::Entity::make(0, ecs::Entity::kGenerationMask).generation() == ecs::Entity::kGenerationMask);
-
-    static_assert(ecs::Entity::make(ecs::Entity::kIndexMask, ecs::Entity::kGenerationMask).indexGeneration == 0xFFFF'FFFF);
-
-    static_assert(ecs::Entity::fromHandle(ecs::Entity::make(5, 1).toHandle()) == ecs::Entity::make(5, 1));
-
-    static_assert(ecs::Entity{}.isNull() == true);
-    static_assert(ecs::Entity::make(0, 3).isNull() == false);
-
-    // =========
-
-    std::println("-- Testing SparseSet<T>::has() --");
-    ecs::SparseSet<Position> sparseHasTest{};
-    ecs::Entity entity{ecs::Entity::make(1, 1)};
-
-    bool hasEmptySet{sparseHasTest.has(entity)};
-    std::println("has() with Empty set, should be false: {}", hasEmptySet);
-
-    entity = ecs::Entity::make(50, 1);
-    bool indexBeyondSize{sparseHasTest.has(entity)};
-    std::println("has() with entity index beyond sparse.size(), should be false: {}", indexBeyondSize);
-
-    sparseHasTest.add(entity, Position(1.0, 1.0, 1.0));
-    entity = ecs::Entity::make(25, 1);
-    bool iskEmpty{sparseHasTest.has(entity)};
-    std::println("has() with index within sparse.size() but is kEmpty, should be false: {}", iskEmpty);
-
-    entity = ecs::Entity::make(45, 2);
-    sparseHasTest.add(entity, Position(2.0, 2.0, 2.0));
-    bool hasComponent{sparseHasTest.has(entity)};
-    std::println("has() with entity with a component, should be true: {}", hasComponent);
-
-    // ================================== //
-
-    std::println("-- SparseSet<T>::add() ABCD Test --");
-    ecs::SparseSet<Position> sparseABCDTest{};
-    ecs::Entity a{ecs::Entity::make(0, 1)};
-    ecs::Entity b{ecs::Entity::make(1, 1)};
-    ecs::Entity c{ecs::Entity::make(2, 1)};
-    ecs::Entity d{ecs::Entity::make(3, 1)};
-    Position aPosition{0.0, 0.0, 0.0};
-    Position bPosition(1.0, 1.0, 1.0);
-    sparseABCDTest.add(a, aPosition);
-    sparseABCDTest.add(b, std::move(bPosition));
-    sparseABCDTest.add(c, Position{2.0, 2.0, 2.0});
-    sparseABCDTest.add(d, Position{3.0, 3.0, 3.0});
-    sparseABCDTest.remove(b);
-    sparseABCDTest.remove(d);
-    bool aHas{sparseABCDTest.has(a)};
-    bool bHas{sparseABCDTest.has(b)};
-    bool cHas{sparseABCDTest.has(c)};
-    bool dHas{sparseABCDTest.has(d)};
-    std::println("Entity A should be true: {}", aHas);
-    std::println("Entity B should be false: {}", bHas);
-    std::println("Entity C should be true: {}", cHas);
-    std::println("Entity D should be false: {}", dHas);
-    std::println("Entity A Component Data, should be 0.0, 0.0, 0.0: {:.1f}, {:.1f}, {:.1f}", sparseABCDTest.get(a).x, sparseABCDTest.get(a).y, sparseABCDTest.get(a).z);
-    std::println("Entity C Component Data, should be 2.0, 2.0, 2.0: {:.1f}, {:.1f}, {:.1f}", sparseABCDTest.get(c).x, sparseABCDTest.get(c).y, sparseABCDTest.get(c).z);
-
-    // ================================== //
-
-    std::println("-- SparseSet<T>::getdenseComponents ABDC Test --");
-    auto abdcViewEntities{sparseABCDTest.getDenseEntities()};
-    auto abdcViewComponents{sparseABCDTest.getDenseComponents()};
-
-    for (size_t i = 0; i < abdcViewEntities.size();i++) {
-        std::print("{} : ", abdcViewEntities[i].index());
-        std::println("{:.2f}, {:.2f}, {:.2f}", abdcViewComponents[i].x, abdcViewComponents[i].y,abdcViewComponents[i].z);
-    }
-
-    for (auto& element : abdcViewComponents) {
-         element.x *= 2;
-         element.y *= 2;
-         element.z *= 2;
-    }
-
-    std::println("{} : {:.2f} {:.2f} {:.2f} ", a.index(), sparseABCDTest.get(a).x, sparseABCDTest.get(a).y, sparseABCDTest.get(a).z);
-    std::println("{} : {:.2f} {:.2f} {:.2f} ", c.index(), sparseABCDTest.get(c).x, sparseABCDTest.get(c).y, sparseABCDTest.get(c).z);
-
-    const ecs::SparseSet<Position> sparseABCDTestConst{sparseABCDTest};
-    auto abdcViewComponentsConst{sparseABCDTestConst.getDenseComponents()};
-    for (auto& element : abdcViewComponentsConst) {
-        // Produces correct errors
-        // element.x *= 2;
-        // element.y *= 2;
-        // element.z *= 2;
-    }
-
-    // ================================== //
-
-    std::println("-- SparseSet<T>::get() Testing const and non-const SparseSet<T> --");
-    const ecs::SparseSet<Position>& sparseSetConstRef{sparseABCDTest};
-    ecs::SparseSet<Position>&       sparseSetRef{sparseABCDTest};
-    std::println("Entity A Component Data, should be 0.0, 0.0, 0.0: {:.1f}, {:.1f}, {:.1f}", sparseSetConstRef.get(a).x, sparseSetConstRef.get(a).y, sparseSetConstRef.get(a).z);
-    std::println("Entity C Component Data, should be 2.0, 2.0, 2.0: {:.1f}, {:.1f}, {:.1f}", sparseSetConstRef.get(c).x, sparseSetConstRef.get(c).y, sparseSetConstRef.get(c).z);
-    // The result of sparseSetConstRef.get() is a const.
-    static_assert(std::is_const_v<std::remove_reference_t<decltype(sparseSetConstRef.get(a))>>, "SparseSet<T>::get() does not return a const reference for a const sparseSet<T>!");
-    // The result of sparseSetConstRef.get() is not const.
-    static_assert(!std::is_const_v<std::remove_reference_t<decltype(sparseSetRef.get(a))>>, "SparseSet<T>::get() does not return a non-const refernce for a non-const sparseSet<T>!");
-    sparseSetRef.get(a).x = 5.0;
-    std::println("Entity A component.x Data, should be 5.0: {:.1f}", sparseSetRef.get(a).x);
-
-    // ================================== //
-
-    std::println("-- SparseSet<T>::getDenseComponents  Testing const and non-const SparseSet<T> --");
-    static_assert(std::is_const_v<std::remove_reference_t<decltype(sparseSetConstRef.getDenseComponents())::element_type>>);
-    static_assert(!std::is_const_v<std::remove_reference_t<decltype(sparseSetRef.getDenseComponents())>>);
-    static_assert(std::is_const_v<std::remove_reference_t<decltype(sparseSetConstRef.getDenseEntities())::element_type>>);
-
-    // ================================== //
-
-    std::println("-- SparseSet<T>::add() Testing forward referencing --");
-    UserType namedVariableAdd{"Named"};
-    ecs::Entity forwardRefTestEntity1{ecs::Entity::make(0, 1)};
-    ecs::SparseSet<UserType> sparseSetForwardAdd1{};
-    sparseSetForwardAdd1.add(forwardRefTestEntity1, namedVariableAdd);
-    std::println("SparseSet<T>::add() Named variable, expected 1 copies: {}, and 0 moves: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
-    UserType::resetConstructorCopies();
-    UserType::resetConstructorMoves();
-
-    ecs::Entity forwardRefTestEntity2{ecs::Entity::make(1, 1)};
-    ecs::SparseSet<UserType> sparseSetForwardAdd2{};
-    sparseSetForwardAdd2.add(forwardRefTestEntity2, UserType{"Temporary"});
-    std::println("SparseSet<T>::add() Temporary variable, expected 0 copies: {}, and 1 move: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
-    UserType::resetConstructorCopies();
-    UserType::resetConstructorMoves();
-
-    ecs::Entity forwardRefTestEntity3{ecs::Entity::make(2, 1)};
-    UserType movedVariableAdd{"Moved"};
-    ecs::SparseSet<UserType> sparseSetForwardAdd3{};
-    sparseSetForwardAdd3.add(forwardRefTestEntity3, std::move(movedVariableAdd));
-    std::println("SparseSet<T>::add() std::moved named variable, expected 0 copies: {}, and 1 move: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
-    UserType::resetConstructorCopies();
-    UserType::resetConstructorMoves();
-
-    // ================================== //
-
-    std::println("-- SparseSet<T>::replace() Testing forward Referencing --");
-    UserType replaceInitComponent{"Init"};
-    ecs::Entity forwardRefReplaceDummyEntity{ecs::Entity::make(0, 1)};
-    ecs::SparseSet<UserType> sparseSetForwardReplace{};
-    sparseSetForwardReplace.add(forwardRefReplaceDummyEntity, replaceInitComponent);
-    std::println("SparseSet<T>::replace init component is {}", sparseSetForwardReplace.get(forwardRefReplaceDummyEntity).m_str);
-    UserType::resetAllCopyMoves();
-
-    UserType replaceMoved{"Named"};
-    sparseSetForwardReplace.replace(forwardRefReplaceDummyEntity, replaceMoved);
-    std::println("SparseSet<T>::replace named variable, expected be \"Named\": {}", sparseSetForwardReplace.get(forwardRefReplaceDummyEntity).m_str);
-    std::println("SparseSet<T>::replace named variable, expected 0 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
-    std::println("SparseSet<T>::replace named variable, expected 1 copy assignments: {}, and 0 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
-    UserType::resetAllCopyMoves();
-
-    sparseSetForwardReplace.replace(forwardRefReplaceDummyEntity, UserType{"Temporary"});
-    std::println("SparseSet<T>::replace temporary variable, expected be \"Temporary\": {}", sparseSetForwardReplace.get(forwardRefReplaceDummyEntity).m_str);
-    std::println("SparseSet<T>::replace temporary variable, expected 0 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
-    std::println("SparseSet<T>::replace temporary variable, expected 0 copy assignments: {}, and 1 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
-    UserType::resetAllCopyMoves();
-
-    UserType movedVariableReplace{"Moved"};
-    sparseSetForwardReplace.replace(forwardRefReplaceDummyEntity, std::move(movedVariableReplace));
-    std::println("SparseSet<T>::replace moved variable, expected be \"Moved\": {}", sparseSetForwardReplace.get(forwardRefReplaceDummyEntity).m_str);
-    std::println("SparseSet<T>::replace moved variable, expected 0 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
-    std::println("SparseSet<T>::replace moved variable, expected 0 copy assignments: {}, and 1 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
-    UserType::resetAllCopyMoves();
-
-    // ================================== //
-
-    std::println("-- SparseSet<T>::addOrReplace() Testing forward referencing --");
-    UserType addOrReplaceComponent1{"Add"};
-    ecs::Entity addOrReplaceEntity{ecs::Entity::make(0, 1)};
-    ecs::SparseSet<UserType> sparseSetForwardAddOrReplace{};
-    sparseSetForwardAddOrReplace.addOrReplace(addOrReplaceEntity, addOrReplaceComponent1);
-    std::println("SparseSet<T>::addOrReplace entity has no component, expected to be \"Add\": {}", sparseSetForwardAddOrReplace.get(addOrReplaceEntity).m_str);
-    std::println("SparseSet<T>::addOrReplace entity has no component, expected 1 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
-    std::println("SparseSet<T>::addOrReplace entity has no component, expected 0 copy assignments: {}, and 0 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
-    UserType::resetAllCopyMoves();
-
-    UserType addOrReplaceComponent2{"Replace"};
-    sparseSetForwardAddOrReplace.addOrReplace(addOrReplaceEntity, addOrReplaceComponent2);
-    std::println("SparseSet<T>::addOrReplace entity has a component, expected to be \"Replace\": {}", sparseSetForwardAddOrReplace.get(addOrReplaceEntity).m_str);
-    std::println("SparseSet<T>::addOrReplace entity has a component, expected 0 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
-    std::println("SparseSet<T>::addOrReplace entity has a component, expected 1 copy assignments: {}, and 0 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
-    UserType::resetAllCopyMoves();
+    bitManipulationTests();
+    sparseSetTests();
+    entityManagerTests();
+    
+    
     /*
         Tests overview
         Test components: 
@@ -255,4 +73,272 @@ int main() {
             - Assert new_handle IS alive, but does NOT inherit the old entity's Custom component.
             - Generation behavior: Ensure generation is never 0, and overflow/wrapping skips 0.
     */
+}
+
+void bitManipulationTests() {
+    std::println("Bored Leaf's ECS Tests");
+
+    std::println("-- Testing Bit manipulation's don't leak --");
+    std::println("*Contains only static_asserts");
+    static_assert(ecs::Entity::make(5, 1).generation() == 1);
+
+    static_assert(ecs::Entity::make(ecs::Entity::kIndexMask, 1).index()  == ecs::Entity::kIndexMask);
+    static_assert(ecs::Entity::make(ecs::Entity::kIndexMask, 1).generation() == 1);
+
+    static_assert(ecs::Entity::make(0, ecs::Entity::kGenerationMask).index() == 0);
+    static_assert(ecs::Entity::make(0, ecs::Entity::kGenerationMask).generation() == ecs::Entity::kGenerationMask);
+
+    static_assert(ecs::Entity::make(ecs::Entity::kIndexMask, ecs::Entity::kGenerationMask).indexGeneration == 0xFFFF'FFFF);
+
+    static_assert(ecs::Entity::fromHandle(ecs::Entity::make(5, 1).toHandle()) == ecs::Entity::make(5, 1));
+
+    static_assert(ecs::Entity{}.isNull() == true);
+    static_assert(ecs::Entity::make(0, 3).isNull() == false);
+}
+
+void sparseSetTests() {
+    std::println("-- Testing SparseSet<T>::has() --");
+    ecs::SparseSet<Position> sparseHasTest{};
+    ecs::Entity entity{ecs::Entity::make(1, 1)};
+
+    bool hasEmptySet{sparseHasTest.has(entity)};
+    std::println("SparseSet<T>::has() with Empty set, should be false: {}", hasEmptySet);
+
+    entity = ecs::Entity::make(50, 1);
+    bool indexBeyondSize{sparseHasTest.has(entity)};
+    std::println("SparseSet<T>::has() with entity index beyond sparse.size(), should be false: {}", indexBeyondSize);
+
+    sparseHasTest.add(entity, Position(1.0, 1.0, 1.0));
+    entity = ecs::Entity::make(25, 1);
+    bool iskEmpty{sparseHasTest.has(entity)};
+    std::println("SparseSet<T>::has() with index within sparse.size() but is kEmpty, should be false: {}", iskEmpty);
+
+    entity = ecs::Entity::make(45, 2);
+    sparseHasTest.add(entity, Position(2.0, 2.0, 2.0));
+    bool hasComponent{sparseHasTest.has(entity)};
+    std::println("SparseSet<T>::has() with entity with a component, should be true: {}", hasComponent);
+
+    std::println("-- SparseSet<T>::add() - ABCD Test --");
+    ecs::SparseSet<Position> sparseABCDTest{};
+    ecs::Entity a{ecs::Entity::make(0, 1)};
+    ecs::Entity b{ecs::Entity::make(1, 1)};
+    ecs::Entity c{ecs::Entity::make(2, 1)};
+    ecs::Entity d{ecs::Entity::make(3, 1)};
+    Position aPosition{0.0, 0.0, 0.0};
+    Position bPosition(1.0, 1.0, 1.0);
+    sparseABCDTest.add(a, aPosition);
+    sparseABCDTest.add(b, std::move(bPosition));
+    sparseABCDTest.add(c, Position{2.0, 2.0, 2.0});
+    sparseABCDTest.add(d, Position{3.0, 3.0, 3.0});
+    sparseABCDTest.remove(b);
+    sparseABCDTest.remove(d);
+    bool aHas{sparseABCDTest.has(a)};
+    bool bHas{sparseABCDTest.has(b)};
+    bool cHas{sparseABCDTest.has(c)};
+    bool dHas{sparseABCDTest.has(d)};
+    std::println("Entity A should be true: {}", aHas);
+    std::println("Entity B should be false: {}", bHas);
+    std::println("Entity C should be true: {}", cHas);
+    std::println("Entity D should be false: {}", dHas);
+    std::println("Entity A Component Data, should be 0.0, 0.0, 0.0: {:.1f}, {:.1f}, {:.1f}", sparseABCDTest.get(a).x, sparseABCDTest.get(a).y, sparseABCDTest.get(a).z);
+    std::println("Entity C Component Data, should be 2.0, 2.0, 2.0: {:.1f}, {:.1f}, {:.1f}", sparseABCDTest.get(c).x, sparseABCDTest.get(c).y, sparseABCDTest.get(c).z);
+
+    // ================================== //
+
+    std::println("-- SparseSet<T>::getdenseComponents - ABDC Test --");
+    auto abdcViewEntities{sparseABCDTest.getDenseEntities()};
+    auto abdcViewComponents{sparseABCDTest.getDenseComponents()};
+
+    for (size_t i = 0; i < abdcViewEntities.size();i++) {
+        std::print("{} : ", abdcViewEntities[i].index());
+        std::println("{:.2f}, {:.2f}, {:.2f}", abdcViewComponents[i].x, abdcViewComponents[i].y,abdcViewComponents[i].z);
+    }
+
+    for (auto& element : abdcViewComponents) {
+         element.x *= 2;
+         element.y *= 2;
+         element.z *= 2;
+    }
+
+    std::println("{} : {:.2f} {:.2f} {:.2f} ", a.index(), sparseABCDTest.get(a).x, sparseABCDTest.get(a).y, sparseABCDTest.get(a).z);
+    std::println("{} : {:.2f} {:.2f} {:.2f} ", c.index(), sparseABCDTest.get(c).x, sparseABCDTest.get(c).y, sparseABCDTest.get(c).z);
+
+    const ecs::SparseSet<Position> sparseABCDTestConst{sparseABCDTest};
+    auto abdcViewComponentsConst{sparseABCDTestConst.getDenseComponents()};
+    for (auto& element : abdcViewComponentsConst) {
+        // Produces correct errors
+        // element.x *= 2;
+        // element.y *= 2;
+        // element.z *= 2;
+    }
+
+    // ================================== //
+
+    std::println("-- SparseSet<T>::get() - Testing const and non-const SparseSet<T> --");
+    const ecs::SparseSet<Position>& sparseSetConstRef{sparseABCDTest};
+    ecs::SparseSet<Position>&       sparseSetRef{sparseABCDTest};
+    std::println("Entity A Component Data, should be 0.0, 0.0, 0.0: {:.1f}, {:.1f}, {:.1f}", sparseSetConstRef.get(a).x, sparseSetConstRef.get(a).y, sparseSetConstRef.get(a).z);
+    std::println("Entity C Component Data, should be 2.0, 2.0, 2.0: {:.1f}, {:.1f}, {:.1f}", sparseSetConstRef.get(c).x, sparseSetConstRef.get(c).y, sparseSetConstRef.get(c).z);
+    // The result of sparseSetConstRef.get() is a const.
+    static_assert(std::is_const_v<std::remove_reference_t<decltype(sparseSetConstRef.get(a))>>, "SparseSet<T>::get() does not return a const reference for a const sparseSet<T>!");
+    // The result of sparseSetConstRef.get() is not const.
+    static_assert(!std::is_const_v<std::remove_reference_t<decltype(sparseSetRef.get(a))>>, "SparseSet<T>::get() does not return a non-const refernce for a non-const sparseSet<T>!");
+    sparseSetRef.get(a).x = 5.0;
+    std::println("Entity A component.x Data, should be 5.0: {:.1f}", sparseSetRef.get(a).x);
+
+    // ================================== //
+
+    std::println("-- SparseSet<T>::getDenseComponents - Testing const and non-const SparseSet<T> --");
+    static_assert(std::is_const_v<std::remove_reference_t<decltype(sparseSetConstRef.getDenseComponents())::element_type>>);
+    static_assert(!std::is_const_v<std::remove_reference_t<decltype(sparseSetRef.getDenseComponents())>>);
+    static_assert(std::is_const_v<std::remove_reference_t<decltype(sparseSetConstRef.getDenseEntities())::element_type>>);
+
+    // ================================== //
+
+    std::println("-- SparseSet<T>::add() - Testing forward referencing --");
+    UserType namedVariableAdd{"Named"};
+    ecs::Entity forwardRefTestEntity1{ecs::Entity::make(0, 1)};
+    ecs::SparseSet<UserType> sparseSetForwardAdd1{};
+    sparseSetForwardAdd1.add(forwardRefTestEntity1, namedVariableAdd);
+    std::println("SparseSet<T>::add() Named variable, expected 1 copies: {}, and 0 moves: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
+    UserType::resetConstructorCopies();
+    UserType::resetConstructorMoves();
+
+    ecs::Entity forwardRefTestEntity2{ecs::Entity::make(1, 1)};
+    ecs::SparseSet<UserType> sparseSetForwardAdd2{};
+    sparseSetForwardAdd2.add(forwardRefTestEntity2, UserType{"Temporary"});
+    std::println("SparseSet<T>::add() Temporary variable, expected 0 copies: {}, and 1 move: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
+    UserType::resetConstructorCopies();
+    UserType::resetConstructorMoves();
+
+    ecs::Entity forwardRefTestEntity3{ecs::Entity::make(2, 1)};
+    UserType movedVariableAdd{"Moved"};
+    ecs::SparseSet<UserType> sparseSetForwardAdd3{};
+    sparseSetForwardAdd3.add(forwardRefTestEntity3, std::move(movedVariableAdd));
+    std::println("SparseSet<T>::add() std::moved named variable, expected 0 copies: {}, and 1 move: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
+    UserType::resetConstructorCopies();
+    UserType::resetConstructorMoves();
+
+    // ================================== //
+
+    std::println("-- SparseSet<T>::replace() - Testing forward Referencing --");
+    UserType replaceInitComponent{"Init"};
+    ecs::Entity forwardRefReplaceDummyEntity{ecs::Entity::make(0, 1)};
+    ecs::SparseSet<UserType> sparseSetForwardReplace{};
+    sparseSetForwardReplace.add(forwardRefReplaceDummyEntity, replaceInitComponent);
+    std::println("SparseSet<T>::replace init component is {}", sparseSetForwardReplace.get(forwardRefReplaceDummyEntity).m_str);
+    UserType::resetAllCopyMoves();
+
+    UserType replaceMoved{"Named"};
+    sparseSetForwardReplace.replace(forwardRefReplaceDummyEntity, replaceMoved);
+    std::println("SparseSet<T>::replace named variable, expected be \"Named\": {}", sparseSetForwardReplace.get(forwardRefReplaceDummyEntity).m_str);
+    std::println("SparseSet<T>::replace named variable, expected 0 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
+    std::println("SparseSet<T>::replace named variable, expected 1 copy assignments: {}, and 0 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
+    UserType::resetAllCopyMoves();
+
+    sparseSetForwardReplace.replace(forwardRefReplaceDummyEntity, UserType{"Temporary"});
+    std::println("SparseSet<T>::replace temporary variable, expected be \"Temporary\": {}", sparseSetForwardReplace.get(forwardRefReplaceDummyEntity).m_str);
+    std::println("SparseSet<T>::replace temporary variable, expected 0 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
+    std::println("SparseSet<T>::replace temporary variable, expected 0 copy assignments: {}, and 1 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
+    UserType::resetAllCopyMoves();
+
+    UserType movedVariableReplace{"Moved"};
+    sparseSetForwardReplace.replace(forwardRefReplaceDummyEntity, std::move(movedVariableReplace));
+    std::println("SparseSet<T>::replace moved variable, expected be \"Moved\": {}", sparseSetForwardReplace.get(forwardRefReplaceDummyEntity).m_str);
+    std::println("SparseSet<T>::replace moved variable, expected 0 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
+    std::println("SparseSet<T>::replace moved variable, expected 0 copy assignments: {}, and 1 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
+    UserType::resetAllCopyMoves();
+
+    // ================================== //
+
+    std::println("-- SparseSet<T>::addOrReplace() - Testing forward referencing --");
+    UserType addOrReplaceComponent1{"Add"};
+    ecs::Entity addOrReplaceEntity{ecs::Entity::make(0, 1)};
+    ecs::SparseSet<UserType> sparseSetForwardAddOrReplace{};
+    sparseSetForwardAddOrReplace.addOrReplace(addOrReplaceEntity, addOrReplaceComponent1);
+    std::println("SparseSet<T>::addOrReplace entity has no component, expected to be \"Add\": {}", sparseSetForwardAddOrReplace.get(addOrReplaceEntity).m_str);
+    std::println("SparseSet<T>::addOrReplace entity has no component, expected 1 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
+    std::println("SparseSet<T>::addOrReplace entity has no component, expected 0 copy assignments: {}, and 0 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
+    UserType::resetAllCopyMoves();
+
+    UserType addOrReplaceComponent2{"Replace"};
+    sparseSetForwardAddOrReplace.addOrReplace(addOrReplaceEntity, addOrReplaceComponent2);
+    std::println("SparseSet<T>::addOrReplace entity has a component, expected to be \"Replace\": {}", sparseSetForwardAddOrReplace.get(addOrReplaceEntity).m_str);
+    std::println("SparseSet<T>::addOrReplace entity has a component, expected 0 copy constructors: {}, and 0 move constructors: {}", UserType::getConstructorCopies(), UserType::getConstructorMoves());
+    std::println("SparseSet<T>::addOrReplace entity has a component, expected 1 copy assignments: {}, and 0 move assignments: {}", UserType::getAssignmentCopies(), UserType::getAssignmentMoves());
+    UserType::resetAllCopyMoves();
+}
+
+void entityManagerTests() {
+    std::println("-- EntityManager - Fresh State --");
+    ecs::EntityManager entityManagerFreshStart1{};
+    ecs::Entity freshStartEntity1{entityManagerFreshStart1.create()};
+    ecs::Entity freshStartEntity2{entityManagerFreshStart1.create()};
+    std::println("EntityManager::create first entity index and generation, expected index 0: {}, and generation 1: {}", freshStartEntity1.index(), freshStartEntity1.generation());
+    std::println("EntityManager::create second entity index and generation, expected index 1: {}, and generation 1: {}", freshStartEntity2.index(), freshStartEntity2.generation());
+    std::println("EntityManager::isAlive first entity alive, expected true: {}", entityManagerFreshStart1.isAlive(freshStartEntity1));
+    std::println("EntityManager::isAlive second entity alive, expected true: {}", entityManagerFreshStart1.isAlive(freshStartEntity2));
+
+    ecs::EntityManager entityManagerFreshStart2{};
+    auto maxEntities{std::numeric_limits<uint16_t>::max()};
+    bool indicesIncrementBy1{true};
+    bool allGenerationEqual1{true};
+    bool allEntitiesAlive{true};
+    for (size_t i = 0; i < maxEntities; i++) {
+        ecs::Entity e{entityManagerFreshStart2.create()};
+        if (e.index() != i) indicesIncrementBy1 = false;
+        if (e.generation() != 1) allGenerationEqual1 = false;
+        if (entityManagerFreshStart2.isAlive(e) == false) allEntitiesAlive = false;
+    }
+    std::println("EntityManager::create (create n Entities) entity index all incremement by 1, expected true: {}", indicesIncrementBy1);
+    std::println("EntityManager::create (create n Entities) entity generation all 1, expected true: {}", allGenerationEqual1);
+    std::println("EntityManager::create (create n Entities) all entities alive, expected true: {}", allEntitiesAlive);
+    
+    // ================================== //
+
+    std::println("-- EntityManager - Destroy and staleness --");
+    ecs::EntityManager entityManagerDestoryAndStaleness{};
+    ecs::Entity destroyAndStalenessEntity1{entityManagerDestoryAndStaleness.create()};
+    ecs::Entity destroyAndStalenessEntity2{entityManagerDestoryAndStaleness.create()};
+    ecs::Entity destroyAndStalenessEntity3{entityManagerDestoryAndStaleness.create()};
+    entityManagerDestoryAndStaleness.destroy(destroyAndStalenessEntity2);
+    std::println("EntityManager::destroy entity handles dead and alive, expected true: {}", entityManagerDestoryAndStaleness.isAlive(destroyAndStalenessEntity1));
+    std::println("EntityManager::destroy entity handles dead and alive, expected false: {}", entityManagerDestoryAndStaleness.isAlive(destroyAndStalenessEntity2));
+    std::println("EntityManager::destroy entity handles dead and alive, expected true: {}", entityManagerDestoryAndStaleness.isAlive(destroyAndStalenessEntity3));
+
+    ecs::Entity destroyAndStalenessEntity4{entityManagerDestoryAndStaleness.create()};
+    std::println("EntityManager::create entity takes previous destroyed entity position, expected index 1: {}, and generation 2: {}", destroyAndStalenessEntity4.index(), destroyAndStalenessEntity4.generation());
+    
+    // ================================== //
+
+    std::println("-- EntityManager - Free List --");
+    ecs::EntityManager entityManagerFreeList{};
+    ecs::Entity freeListA{entityManagerFreeList.create()};
+    ecs::Entity freeListB{entityManagerFreeList.create()};
+    ecs::Entity freeListC{entityManagerFreeList.create()};
+    entityManagerFreeList.destroy(freeListA);
+    entityManagerFreeList.destroy(freeListB);
+    entityManagerFreeList.destroy(freeListC);
+    ecs::Entity freeListAA{entityManagerFreeList.create()};
+    ecs::Entity freeListBB{entityManagerFreeList.create()};
+    ecs::Entity freeListCC{entityManagerFreeList.create()};
+    std::println("EntityManager::create (FreeList) entity come back in right order, expected index 2: {}, and generation 2: {}", freeListAA.index(), freeListAA.generation());
+    std::println("EntityManager::create (FreeList) entity come back in right order, expected index 1: {}, and generation 2: {}", freeListBB.index(), freeListBB.generation());
+    std::println("EntityManager::create (FreeList) entity come back in right order, expected index 0: {}, and generation 2: {}", freeListCC.index(), freeListCC.generation());
+    ecs::Entity freeListD{entityManagerFreeList.create()};
+    std::println("EntityManager::create (FreeList) no free slots left so new slot, expected index 3: {}, and generation 1: {}", freeListD.index(), freeListD.generation());
+
+    entityManagerFreeList.destroy(freeListD);
+    ecs::Entity freeListDD{entityManagerFreeList.create()};
+    entityManagerFreeList.destroy(freeListDD);
+    ecs::Entity freeListDDD{entityManagerFreeList.create()};
+    std::println("EntityManager::create (FreeList) interleave destroy and create resusing the same slot, expected index 3: {}, and generation 3: {}", freeListDDD.index(), freeListDDD.generation());
+
+    entityManagerFreeList.destroy(freeListDDD);
+    ecs::Entity freeListDDDD{entityManagerFreeList.create()};
+    ecs::Entity freeListE{entityManagerFreeList.create()};
+    std::println("EntityManager::create (FreeList) head was kEmpty created two times, expected index 4: {}, and generation 1: {}", freeListE.index(), freeListE.generation());
+
+    std::println("-- EntityManager - Aborts --");
+    // TODO: Use Google tests for the death tests. For now just test one at a time and comment out when aborts.
 }

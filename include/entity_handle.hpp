@@ -5,7 +5,7 @@
 namespace ecs {
 
     /**
-     * @brief An Entity Handle to be handed back into the ecs.
+     * @brief A public facing Entity Handle to be handed back into the ecs.
      */
      // TODO: THE rework, Figure out how to sync with Entity without including because of the circular dependency.
      // Maybe change Entity::toHandle to a Registry::toEntity and Registry::toHandle.

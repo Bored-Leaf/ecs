@@ -13,7 +13,7 @@ namespace ecs {
      * @brief Entity Manager for the ecs.
      *
      * @details Uses a free-list memory management pattern to recycle destroyed entity ID's without allocating new
-     * memory.  
+     * memory.
      * 
      */
     class EntityManager {
@@ -28,14 +28,14 @@ namespace ecs {
          * external code has the ability to specify the index and generation bits in @ref Entity.
          * @note Crahes if the entity capacity of the ecs has been exceeded.
          *
-         * @return Entity 
+         * @return @ref Entity of the newly created entity
          */
         Entity create() {
         // TODO: Entity Rework
             if (head != kEmpty) {
                 EntitySlot& freeSlot{slots[head]};
                 EntitySlot::StorageType freeSlotIndex{head};
-                head = freeSlot.nextFreeIndex();
+                head = freeSlot.nextFree();
 
                 freeSlot.setNextFree(kEmpty);
                 
@@ -57,11 +57,11 @@ namespace ecs {
 
         /** @internal
          * @brief Destroys an entity.
-         * @details Destroys an Entity by bumping the corresponding @ref EnititySlot's generation, setting its nextFree to @ref head, and
-         * setting @ref head to @p e's index. 
+         * @details Destroys an Entity by bumping the corresponding @ref EnititySlot's generation, using next free approach,
+         * setting its nextFree to @ref head, and setting @ref head to @p e's index.
          * Checks if @p e is alive. The max capcity check isn't needed as @ref create() already guarentees @p e's index < kEmpty.
-         * @ref isAlive checks if @p e's index is above the current entity slot size.
          *
+         * @note @ref isAlive already checks if @p e's index is above the current entity slot size.
          * @note Crashes if @ref e is not alive or if @ref e's index is above the current size.
          *
          * @param e Entity to destroy.
@@ -89,8 +89,6 @@ namespace ecs {
          * @brief Checks whether an entity is alive or not.
          * @details Compares the handed entity's generation with the corresponding EntitySlot's generation.
          * Checks if @p e's index is above the the current entity slot size.
-         *
-         * @note Crashes If @ref e's index is above the current size.
          * 
          * @param e Entity to compare generation with.
          * @return true if @ref e's generations is the same as the corresponding @ref EntitySlot's generation.
@@ -106,6 +104,11 @@ namespace ecs {
 
     private:
         // TODO: THE rework.
+        /**
+         * @brief A struct representing an entity in the ecs.
+         * @details Uses the exact same internals and types as @ref Entity as they share the exact same internals
+         * but has differntly behaved generation.
+         */
         struct EntitySlot {
             using StorageType = Entity::StorageType;
             
@@ -113,34 +116,44 @@ namespace ecs {
             // TODO: THE REWORK: How to make generation always 1 and nextFree always kEmpty 
             // with templated rework?
             /** @internal
-             * @brief Packed values of the EntitySlots next free index and generation.
-             * @details Defaults to kEmpty for nextFree and 1 for generation.
-             */
-            StorageType nextFreeGeneration{0xFFFF'0001};
+             * @brief An entity slot that represents entities in the ecs.
+             * @details aliases internal types directly from @ref Entity as each types is influenced directly
+             * from @ref Entity, such as nextFree referencing the same index constraints as @ref Entity's index by
+             * using the same amount of bits, same for generation. This is to ensure no bit-masking corruption can
+             * happen when destroying and recycling.
+             *
+             * @note Defaults to kEmpty for nextFree and 1 for generation.
+             */ 
+            StorageType nextFreeGeneration{0xFFFF'0001};    ///< @internal Packed values of the EntitySlot's nextFree and generation.
 
-            constexpr static int kNextFreeBits              {Entity::kIndexBits};
-            constexpr static int kGenerationBits            {Entity::kGenerationBits};
-            constexpr static StorageType kNextFreeMask      {Entity::kIndexMask};
-            constexpr static StorageType kGenerationMask    {Entity::kGenerationMask};
+            constexpr static int kNextFreeBits              {Entity::kIndexBits};           ///< @internal How many bits are assigned to the nextFree.
+            constexpr static int kGenerationBits            {Entity::kGenerationBits};      ///< @internal How many bits are assigned to the generation.
+            constexpr static StorageType kNextFreeMask      {Entity::kIndexMask};           ///< @internal Bitmask for the index bits.
+            constexpr static StorageType kGenerationMask    {Entity::kGenerationMask};      ///< @internal Bitmask for the generation bits.
 
             static_assert(kNextFreeBits + kGenerationBits == std::numeric_limits<StorageType>::digits, "kGenerationBits + kNextFreeBits must be StorageType::digits");
             static_assert(sizeof(StorageType) == sizeof(Entity::StorageType), "EntitySlots must match Entity byte size");
             static_assert(kNextFreeBits == Entity::kIndexBits, "Free-list index bits must match Entity index bits");
             static_assert(kGenerationBits == Entity::kGenerationBits, "EntitySlot Generation bits must match Entity generation bits");
 
-            constexpr StorageType nextFreeIndex() const {
-                return nextFreeGeneration >> kGenerationBits;
-            }
+            
+             /// @internal @brief Returns the nextFree value from @ref nextFreeGeneration.
+            constexpr StorageType nextFree() const { return nextFreeGeneration >> kGenerationBits; }
 
-            constexpr StorageType generation() const {
-                return nextFreeGeneration & kGenerationMask;
-            }
+             /// @internal @brief  Returns the generation value from @ref nextFreeGeneration.
+            constexpr StorageType generation() const { return nextFreeGeneration & kGenerationMask; }
 
+            /** @internal
+             * @brief Sets nextFree to a new value.
+             * 
+             * @param newNextFree The value to set @ref nextFreeGeneration's nextFree to.
+             */
             constexpr void setNextFree(StorageType newNextFree) {
                 nextFreeGeneration = (nextFreeGeneration & ~(kNextFreeMask << kGenerationBits))
                                    | ((newNextFree & kNextFreeMask) << kGenerationBits);
             }
 
+            /// @internal @brief Bumps @ref nextFreeGeneration by one int.
             constexpr void bumpGeneration() {
                 StorageType newGen = generation() + 1;
                 if ((newGen & kGenerationMask) == 0) {
@@ -151,6 +164,11 @@ namespace ecs {
             }
 
         private:
+            /** @internal
+             * @brief Sets generation to a new value.
+             * 
+             * @param newGen The value to set @nextFreeGeneration's generation to.
+             */
             constexpr void setGeneration(StorageType newGen) {
                 nextFreeGeneration = (nextFreeGeneration & ~kGenerationMask)
                                    | (newGen & kGenerationMask);

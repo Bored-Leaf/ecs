@@ -280,7 +280,7 @@ void entityManagerTests() {
     std::println("EntityManager::isAlive second entity alive, expected true: {}", entityManagerFreshStart1.isAlive(freshStartEntity2));
 
     ecs::EntityManager entityManagerFreshStart2{};
-    auto maxEntities{std::numeric_limits<uint16_t>::max()};
+    constexpr auto maxEntities{std::numeric_limits<uint16_t>::max()};
     bool indicesIncrementBy1{true};
     bool allGenerationEqual1{true};
     bool allEntitiesAlive{true};
@@ -339,6 +339,63 @@ void entityManagerTests() {
     ecs::Entity freeListE{entityManagerFreeList.create()};
     std::println("EntityManager::create (FreeList) head was kEmpty created two times, expected index 4: {}, and generation 1: {}", freeListE.index(), freeListE.generation());
 
+    std::println("-- EntityManager::isAlive invalid handles --");
+    ecs::EntityManager entityManagerEmpty{};
+    ecs::Entity defaultEntity{};
+    std::println("EntityManager::isAlive on a default constructed entity in empty entity manager, expected false: {}", entityManagerEmpty.isAlive(defaultEntity));
+    std::println("EntityManager::isAlive on a default constructed entity in non-empty entity manager, expected false: {}", entityManagerFreeList.isAlive(defaultEntity));
+    ecs::EntityManager entityManagerFull{entityManagerFreshStart2};
+    ecs::Entity invalidEntity{ecs::Entity::make(maxEntities, 1)};
+    ecs::Entity validEntity{ecs::Entity::make(maxEntities - 1, 1)};
+    std::println("EntityManager::isAlive on entity with entityManager.slots.size() index, expected false: {}", entityManagerFull.isAlive(invalidEntity));
+    std::println("EntityManager::isAlive on entity with entityManager.slots.size() - 1 index, expected true: {}", entityManagerFull.isAlive(validEntity));
+
+    ecs::EntityManager entityManagerOutofRange{};
+    entityManagerOutofRange.create();
+    entityManagerOutofRange.create();
+    entityManagerOutofRange.create();
+    ecs::Entity outOfRangeEntity{ecs::Entity::make(10, 1)};
+    std::println("EntityManager::isAlive on entity with out-of-range index, expected false: {}", entityManagerOutofRange.isAlive(outOfRangeEntity));
+
+    ecs::Entity falseGenerationEntity{ecs::Entity::make(5, 2)};
+    std::println("EntityManager::isAlive on entity with in-range index but false generation, expected false: {}", entityManagerFull.isAlive(falseGenerationEntity));
+
+    std::println("-- EntityManager Generation Wrap --");
+    ecs::EntityManager entityManagerGenWrap{};
+    ecs::Entity originalOneGenEntity{entityManagerGenWrap.create()};
+        entityManagerGenWrap.destroy(originalOneGenEntity);
+    for (size_t i = 0; i < maxEntities - 2; i++) {
+        ecs::Entity e{entityManagerGenWrap.create()};
+        entityManagerGenWrap.destroy(e);
+    }
+    ecs::Entity maxGenEntity{entityManagerGenWrap.create()};
+    std::println("EntityManager entity max generation, expected {}: {}", maxEntities, maxGenEntity.generation());
+    entityManagerGenWrap.destroy(maxGenEntity);
+    ecs::Entity oneGenEntity{entityManagerGenWrap.create()};
+    std::println("EntityManager entity max generation, expected 1: {}", oneGenEntity.generation());
+    std::println("EntityManager generation wrapped entity is valid, expected true: {}", entityManagerGenWrap.isAlive(oneGenEntity));
+    std::println("EntityManager original generation-1 entity is valid (the accepted ABA Behaviour), expected true: {}", entityManagerGenWrap.isAlive(originalOneGenEntity));
+
     std::println("-- EntityManager - Aborts --");
     // TODO: Use Google tests for the death tests. For now just test one at a time and comment out when aborts.
+    ecs::EntityManager entityManagerAborts{};
+    ecs::Entity abortfirstEntity{entityManagerAborts.create()};
+    //entityManagerAborts.destroy(ecs::Entity());   // Null Generation message abort successful
+
+    ecs::Entity abortSecondEntity{entityManagerAborts.create()};
+    ecs::Entity abortSecondEntityCopy{ecs::Entity::make(abortSecondEntity.index() + 1, abortSecondEntity.generation())};
+    // entityManagerAborts.destroy(abortSecondEntityCopy);  // Entity with index larger than current size message abort successful
+
+    entityManagerAborts.destroy(abortfirstEntity);
+    // entityManagerAborts.destroy(abortfirstEntity);  // Stale generation on destroy on same handle twice message abort successful
+    
+    ecs::Entity abortThirdEntity{entityManagerAborts.create()};
+    ecs::Entity abortThirdEntityCopy{ecs::Entity::make(abortThirdEntity.index(), abortThirdEntity.generation() + 1)};
+    // entityManagerAborts.destroy(abortThirdEntityCopy);  // Stale generation on destroy on entity with future generation message abort successful
+
+    ecs::EntityManager entityManagerAborts2{};
+    for (size_t i = 0; i < maxEntities; i++) {
+        ecs::Entity e{entityManagerAborts2.create()};    
+    }
+    // entityManagerAborts2.create();   // Max entity count on create message abort successful
 }

@@ -12,6 +12,7 @@
 #include <span>
 
 #include "details/entity.hpp"
+#include "details/sparse_set_base.hpp"
 
 namespace ecs {
     /** @internal
@@ -22,7 +23,7 @@ namespace ecs {
      * @tparam T The component of the sparse set.
      */
     template <typename T>
-    class SparseSet {
+    class SparseSet : public SparseSetBase {
     public:
         /** @internal
          * @brief Checks if an @ref Entity has a component in the sparse set.
@@ -195,6 +196,17 @@ namespace ecs {
             denseComponents.pop_back();
 
             sparse[e.index()] = kEmpty;
+        }
+
+        /** @internal
+         * @brief Removes an @ref Entity and its components only if e is present, otherwise nothing happens.
+         * 
+         * @param e The @ref Entity to remove.
+         */
+        void removeIfPresent(const ecs::Entity e) override {
+            if (has(e)) {
+                remove(e);
+            }
         }
 
     private:

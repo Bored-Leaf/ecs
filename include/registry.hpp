@@ -10,7 +10,10 @@
 #include "details/sparse_set_base.hpp"
 #include "details/sparse_set.hpp"
 
+// TODO: Set of functions that implicitly add sparse sets and another set of explicitly adding sparse sets.
+
 namespace ecs {
+    // TODO: THE rework.
     /**
      * @brief Public API for the ecs.
      * 
@@ -18,16 +21,17 @@ namespace ecs {
     class Registry {
     public:
         /**
-         * @brief 
+         * @brief Adds an @ref Entity to a sparse set.
          * 
          * @tparam T 
          * @param e 
          * @param component 
          */
         template<typename T>
-        void add(const ecs::Entity e, const T& component) {
-            
-            SparseSetBase& pool{getAndCreatePool(component)};
+        void add(const ecs::Entity e, T& component) {
+            // TODO: Perfect forwarding. std::source_location or something
+            SparseSet<T>& pool{getAndCreatePool<T>()};
+            pool.add(e, component);
         }
 
         /**
@@ -37,30 +41,32 @@ namespace ecs {
          */
         template<typename T>
         void get() {
-            SparseSetBase& pool{getPool()};
+            SparseSet<T>& pool{getPool()};
         }
     
     private:/**
-     * @brief Implicitly adds pools if they do not alread exist.
+     * @brief Gets or creates a sparseset. Implicitly adds pools if they do not alread exist.
      * 
      * @tparam T 
      * @param component 
      * @return SparseSetBase& 
      */
         template<typename T>
-        SparseSetBase& getAndCreatePool(const T& component) {
+        SparseSet<T>& getAndCreatePool() {
+            // TODO: Don't use typeid so can use -fno-rtti flag
             std::type_index componentType{std::type_index(typeid(T))};
-            auto poolIT = sparsePools.find(componentType);
-
-            if (poolIT == sparsePools.end()) {
-                std::println("Pool must be created");
-                sparsePools[componentType] = std::make_unique<SparseSet<T>>();
-                poolIT = sparsePools.find(componentType);
-                return *poolIT->second;
+            
+            
+            if (auto it = sparsePools.find(componentType); it != sparsePools.end()) {
+                return static_cast<SparseSet<T>&>(*it->second);
             }
 
-            std::println("Pool already created");
-            return *poolIT->second;
+            auto [it, inserted] = sparsePools.try_emplace(
+                componentType,
+                std::make_unique<SparseSet<T>>()
+            );
+
+            return static_cast<SparseSet<T>&>(*it->second);
         }
 
         SparseSetBase& getPool() {
